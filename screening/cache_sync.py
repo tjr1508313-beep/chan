@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Literal
 
 from .cache import DB_PATH
+from .cache_archive import download_cache
 
 _LOG = logging.getLogger(__name__)
 
@@ -104,7 +105,7 @@ def _decompress_gz(src: Path, dst: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# DB 다운로드 헬퍼 — .db.gz 우선, legacy .db 폴백
+# DB 다운로드 헬퍼 — 분할 manifest 우선, .db.gz / legacy .db 폴백
 # ---------------------------------------------------------------------------
 #
 # 반환: (bytes_downloaded, status)
@@ -114,100 +115,37 @@ def _decompress_gz(src: Path, dst: Path) -> None:
 #   status=="<에러문자열>"  → 기타 HTTP/네트워크 실패
 
 def _fetch_db_via_requests(tmp: Path, headers: dict, requests_mod) -> tuple[int, str | None]:
-    tmp_gz = tmp.with_suffix(tmp.suffix + ".gz")
+    def fetch(url: str, destination: Path) -> int | None:
+        with requests_mod.get(url, timeout=_DB_TIMEOUT, stream=True, headers=headers) as resp:
+            if resp.status_code == 404:
+                return None
+            if not resp.ok:
+                raise RuntimeError(f"HTTP {resp.status_code}")
+            count = 0
+            with destination.open("wb") as dst:
+                for chunk in resp.iter_content(chunk_size=1 << 20):
+                    if chunk:
+                        dst.write(chunk)
+                        count += len(chunk)
+            return count
 
-    # 1) .db.gz 시도 (정상 경로)
     try:
-        with requests_mod.get(_db_gz_url(), timeout=_DB_TIMEOUT, stream=True, headers=headers) as resp:
-            if resp.ok:
-                n = 0
-                with open(tmp_gz, "wb") as f:
-                    for chunk in resp.iter_content(chunk_size=1 << 20):
-                        if not chunk:
-                            continue
-                        f.write(chunk)
-                        n += len(chunk)
-                try:
-                    _decompress_gz(tmp_gz, tmp)
-                except Exception as e:
-                    try:
-                        tmp_gz.unlink()
-                    except OSError:
-                        pass
-                    return (0, f"decompress: {e}")
-                return (n, None)
-            if resp.status_code != 404:
-                return (0, f"HTTP {resp.status_code}")
-    except Exception as e:
-        return (0, str(e))
-
-    # 2) legacy .db 폴백 — 구버전 워크플로우와의 호환
-    with requests_mod.get(_db_url(), timeout=_DB_TIMEOUT, stream=True, headers=headers) as resp:
-        if resp.status_code == 404:
-            return (0, "no_remote")
-        if not resp.ok:
-            return (0, f"HTTP {resp.status_code}")
-        n = 0
-        with open(tmp, "wb") as f:
-            for chunk in resp.iter_content(chunk_size=1 << 20):
-                if not chunk:
-                    continue
-                f.write(chunk)
-                n += len(chunk)
-        return (n, None)
+        return download_cache(_db_url().rsplit("/", 1)[0], tmp, fetch=fetch), None
+    except Exception as error:
+        return 0, str(error)
 
 
 def _fetch_db_via_urllib(tmp: Path, headers: dict) -> tuple[int, str | None]:
-    from urllib.request import Request, urlopen
-    from urllib.error import HTTPError, URLError
+    from .cache_archive import _fetch_url
 
-    tmp_gz = tmp.with_suffix(tmp.suffix + ".gz")
-
-    # 1) .db.gz 시도
     try:
-        req = Request(_db_gz_url(), headers=headers)
-        n = 0
-        with urlopen(req, timeout=_DB_TIMEOUT) as resp, open(tmp_gz, "wb") as f:
-            while True:
-                chunk = resp.read(1 << 20)
-                if not chunk:
-                    break
-                f.write(chunk)
-                n += len(chunk)
-        try:
-            _decompress_gz(tmp_gz, tmp)
-        except Exception as e:
-            try:
-                tmp_gz.unlink()
-            except OSError:
-                pass
-            return (0, f"decompress: {e}")
-        return (n, None)
-    except HTTPError as e:
-        if e.code != 404:
-            return (0, f"HTTP {e.code}")
-        # 404 → legacy 폴백으로 진행
-    except URLError as e:
-        return (0, str(e))
-
-    # 2) legacy .db 폴백
-    try:
-        req = Request(_db_url(), headers=headers)
-        n = 0
-        with urlopen(req, timeout=_DB_TIMEOUT) as resp, open(tmp, "wb") as f:
-            while True:
-                chunk = resp.read(1 << 20)
-                if not chunk:
-                    break
-                f.write(chunk)
-                n += len(chunk)
-        return (n, None)
-    except HTTPError as e:
-        if e.code == 404:
-            return (0, "no_remote")
-        return (0, f"HTTP {e.code}")
-    except URLError as e:
-        return (0, str(e))
+        count = download_cache(
+            _db_url().rsplit("/", 1)[0], tmp,
+            fetch=lambda url, destination: _fetch_url(url, destination, headers=headers),
+        )
+        return count, None
+    except Exception as error:
+        return 0, str(error)
 
 
 def _request_headers() -> dict[str, str]:
@@ -421,7 +359,7 @@ def sync_from_remote(force: bool = False) -> SyncResult:
         _save_local_stamp(result)
         return result
 
-    # 2) DB 받기 — .db.gz 우선, legacy .db 폴백
+    # 2) DB 받기 — 분할 manifest 우선, .db.gz / legacy .db 폴백
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     tmp = DB_PATH.with_suffix(DB_PATH.suffix + ".tmp")
     try:

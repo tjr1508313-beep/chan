@@ -54,7 +54,7 @@ app_password = "원하는_비밀번호"
 - 내 컴퓨터와 무관, GitHub Actions 가 알아서 갱신
 - KR: 평일 KST 15:40 / 16:10 / 16:40
 - US: 평일 KST 07:00 / 07:30 / 08:00
-- Cloud 앱은 `cache_sync.py` 가 시작 시 최신 `screening_cache.db.gz` 다운로드
+- Cloud 앱은 `cache_sync.py`가 시작 시 manifest와 50MiB 분할 gzip을 검증·재조립해 최신 DB를 다운로드한다. 이전 단일 `.db.gz`/`.db`도 호환된다.
 
 ### 리소스 제한 (무료 티어)
 - 메모리 1GB, CPU 공유

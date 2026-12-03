@@ -11,7 +11,7 @@ GitHub Actions  (월~금)
    US  07:00 KST  →  scripts/refresh_cache.py --market us
         → 지수 OHLC 최근 110개 완성 봉 스냅샷도 미리 계산
         ↓
-   data-cache 브랜치(orphan)에 screening_cache.db.gz, last_updated.txt 강제 푸시
+   data-cache 브랜치(orphan)에 manifest + 50MiB 분할 gzip + last_updated.txt 강제 푸시
         ↓
 로컬 PC: 앱 시작 시 cache_sync 가 자동으로 data-cache 의 stamp 확인
    → 로컬 < 원격 이면 DB 다운로드 후 교체
@@ -19,6 +19,12 @@ GitHub Actions  (월~금)
 ```
 
 실패 시 텔레그램으로 알림 (성공은 조용).
+
+2026-12-04부터 `screening_cache.manifest.json`과 `screening_cache.db.gz.part-*`를
+게시한다. gzip 자체가 100MB를 넘는 경우를 막기 위해 최대 50MiB씩 분할하며,
+각 파일의 크기와 SHA-256을 검증한 뒤 재조립한다. 앱과 Actions는 동일한
+다운로더를 사용하고, 이전 단일 `.db.gz` 또는 `.db`도 읽을 수 있다.
+전송 오류나 손상은 기존 DB를 보존하며 새 스냅샷 게시를 중단한다.
 
 ## 1회만 하면 되는 세팅
 
@@ -41,13 +47,13 @@ GitHub Actions  (월~금)
 
 ```powershell
 # 현재 로컬 캐시를 data-cache 브랜치 초기값으로 푸시
-# (GitHub 100MB 파일 제한 회피 — 압축해서 .db.gz 로 푸시)
+# (GitHub 100MB 파일 제한 회피 — 압축 후 최대 50MiB씩 분할)
 git checkout --orphan data-cache
 git rm -rf --cached .
-python -c "import gzip,shutil; shutil.copyfileobj(open('screening_cache.db','rb'), gzip.open('screening_cache.db.gz','wb',9))"
+python -m scripts.cache_archive pack --output .
 "$(Get-Date -AsUTC -Format o)" | Out-File -Encoding utf8 last_updated.txt
 "market=manual" | Add-Content -Encoding utf8 last_updated.txt
-git add screening_cache.db.gz last_updated.txt
+git add -f screening_cache.manifest.json screening_cache.db.gz.part-* last_updated.txt
 git commit -m "initial cache snapshot"
 git push --force origin data-cache
 git checkout main

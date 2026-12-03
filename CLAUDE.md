@@ -72,6 +72,8 @@
 - **섹터 RS 확장** — 섹터-우선 화면이 메인으로 승격됨(섹터별 보기 기본 + 전체 RS 보기 토글). 백엔드/CLI도 유지.
 
 ### 자동 갱신
+
+- 캐시 배포 형식 (2026-12-04): gzip 단일 파일도 GitHub 100MB 제한을 넘으므로 `screening_cache.manifest.json` + 최대 50MiB 분할 파일로 게시한다. `screening/cache_archive.py`가 SHA-256·크기 검증 후 재조립하고 원자 교체하며, 기존 단일 `.db.gz`/`.db`도 읽는다. 앱 동기화·US/KR Actions·미국 과거 메타 복구 모두 같은 전송 코드를 사용한다. 다운로드 오류는 기존 캐시를 보존하고 게시를 중단한다. 사용자의 데이터 보관 범위를 줄이지 않는다.
 GitHub Actions가 평일 캐시 DB를 자동 갱신 후 `data-cache` 브랜치에 push. 갱신 범위 = 지수 + 시세 + 메타(TTL 7일 증분) + 첫 화면 지수 차트 스냅샷.
 로컬 앱 시작 시 `cache_sync.py`가 변경분만 자동 다운로드. 세팅: [docs/auto-refresh-setup.md](docs/auto-refresh-setup.md)
 
