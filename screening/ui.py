@@ -37,7 +37,7 @@ from streamlit_lightweight_charts_pro import (
 
 from .batch import screen_refresh_index, screen_refresh_meta, screen_refresh_prices
 from .betting import compute_bet_rows
-from .chart_geometry import chart_reference_anchors
+from .chart_geometry import chart_reference_anchors, prepare_chart_candles
 from .batch_kr import (
     screen_refresh_index_kr,
     screen_refresh_meta_kr,
@@ -1746,7 +1746,7 @@ def _render_chart(
     key_suffix: str = "default",
     name: str = "",
 ) -> None:
-    df = ui_load_chart_df(ticker, days=lookback_days + 70)
+    df = prepare_chart_candles(ui_load_chart_df(ticker, days=lookback_days + 70))
 
     if df is None or len(df) < 15:
         st.warning(
