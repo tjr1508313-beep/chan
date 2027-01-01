@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "compression": "gzip",
+  "parts": [
+    {
+      "name": "screening_cache.db.gz.part-0000-f9d6fa506854a71b",
+      "size": 52428800,
+      "sha256": "f9d6fa506854a71b103b834c572c974308230013e18c9528fb4abb2ab7150990"
+    },
+    {
+      "name": "screening_cache.db.gz.part-0001-461f50f4a5d88cfe",
+      "size": 52428800,
+      "sha256": "461f50f4a5d88cfeb53b46ddca349dba2da82397b978b9c3003242bd34b36f7f"
+    },
+    {
+      "name": "screening_cache.db.gz.part-0002-4496365b22a1f191",
+      "size": 5987306,
+      "sha256": "4496365b22a1f191326b89de091f1e47e4f34d43b8e366d39772b3ff353b3819"
+    }
+  ]
+}
